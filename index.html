@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OCCHIO! · Sfida di 20 secondi</title>
+<meta name="description" content="Uno solo guarda altrove. Quanti ne trovi in 20 secondi? Sfida i tuoi amici sulla stessa griglia.">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff8df;color:#17152c;font: bold 16px system-ui;text-align:center}
+main{width:min(94%,480px);margin:auto;padding:16px 0}
+header,section{display:flex;align-items:center;justify-content:space-between}
+header,small{font:900 12px monospace;letter-spacing:1.4px}
+h1{font:1000 clamp(56px,15vw,86px)/1 system-ui;letter-spacing:-.08em;margin:18px 0 8px;transform:rotate(-4deg);color:#4031ed;text-shadow:3px 4px #ffaecc}
+p{margin:12px 0}button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:0;background:none}
+.action{background:#deff56;border:3px solid;border-radius:50px;box-shadow:0 5px;width:98%;padding:14px;font-weight:950;font-size:20px;margin:12px 0}
+.action:active{transform:translateY(4px);box-shadow:none}
+#grid{display:grid;grid-template-columns:repeat(var(--n),1fr);background:#4031ed;padding:4%;border:3px solid #17152c;border-radius:28px;aspect-ratio:1;width:min(100%,52svh);margin:14px auto;box-shadow:0 6px #17152c;user-select:none}
+#grid button{padding:3%;display:grid;place-items:center;border-radius:30%;min-width:0}
+svg{width:100%;display:block;pointer-events:none}
+#grid .bad{background:#ff5684}#grid button:focus-visible{outline:3px solid #deff56}
+section{font-size:23px;margin-top:12px}progress{width:100%;accent-color:#4031ed}
+[hidden]{display:none!important}#score{font-size:90px;line-height:1;color:#4031ed}
+#copy{width:95%;padding:10px}#again{text-decoration:underline;padding:14px}
+</style>
+<main>
+<header><span>✦ ROOTLENS</span><span id="best"></span></header>
+<div id="intro"><h1>OCCHIO!</h1><p>Trova l’unico che guarda altrove.</p><div id="target"></div></div>
+<div id="hud" hidden><section><span id="points"></span><span id="clock"></span></section><progress max="20000" id="bar"></progress></div>
+<div id="grid"></div>
+<div id="start"><button class="action" id="play">Gioca · 20 secondi →</button><p>+1 per ogni centro · −1 secondo se sbagli</p></div>
+<div id="end" hidden><h1 id="title"></h1><div id="medal" style="width:125px;margin:20px auto"></div><div id="score"></div><small>OCCHI TROVATI</small><p id="stats"></p><button class="action" id="share">Sfida un amico ↗</button><input id="copy" readonly hidden><p id="notice" role="status"></p><button id="again">Riprova la stessa sfida</button></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), q=new URLSearchParams(location.search)
+const seed=Number(q.get('s'))>>>0||crypto.getRandomValues(new Uint32Array(1))[0]||1
+const rival=q.has('p')?Math.max(0,Math.min(999,parseInt(q.get('p'))||0)):null
+let best=0,state,score,errors,answer,deadline,active=false
+try{best=Number(localStorage.occhioBest)||0}catch{}
+function record(){$('best').textContent='RECORD '+best}
+record()
+if(rival!==null)$('target').textContent='Sfida ricevuta · Batti '+rival+' punti!'
+function rand(n){state=(Math.imul(state,1664525)+1013904223)>>>0;return Math.floor(state*n/4294967296)}
+function eye(angle){
+ const x=50+19*Math.cos(angle),y=50+19*Math.sin(angle)
+ return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="53" r="44" fill="#17152c"/><circle cx="50" cy="49" r="43" fill="#fffdf4" stroke="#17152c" stroke-width="4"/><g transform="translate('+x+' '+y+')"><circle r="21" fill="#17152c"/><circle cx="-6" cy="-7" r="6" fill="white"/></g></svg>'
+}
+function board(demo=false){
+ const n=demo?3:Math.min(6,3+Math.floor(score/5)),a=demo?0:rand(8)*Math.PI/4
+ answer=demo?4:rand(n*n)
+ const diff=demo?Math.PI:(rand(2)?1:-1)*Math.PI*(score<5?1:score<12?.5:.25)
+ const g=$('grid');g.style.setProperty('--n',n);g.replaceChildren()
+ for(let i=0;i<n*n;i++){
+ const b=document.createElement('button');b.innerHTML=eye(a+(i===answer?diff:0))
+ b.setAttribute('aria-label','Occhio '+(i+1))
+ b.onclick=()=>{if(demo){begin();return}
+ if(!active)return
+ if(performance.now()>=deadline)return finish()
+ if(i===answer){score++;board()}else{errors++;deadline-=1000;b.classList.add('bad');setTimeout(()=>b.classList.remove('bad'),180)}
+ $('points').textContent=score+' punti'
+ if(performance.now()>=deadline)finish()}
+ g.append(b)}
+}
+function begin(){
+ if(active)return
+ active=true;state=seed;score=errors=0
+ for(const id of ['intro','start','end','copy'])$(id).hidden=true
+ $('grid').hidden=$('hud').hidden=false;$('notice').textContent=''
+ $('points').textContent='0 punti';board();deadline=performance.now()+20000;tick()
+}
+function tick(){
+ if(!active)return
+ const left=deadline-performance.now()
+ if(left<=0)return finish()
+ $('clock').textContent=(left/1000).toFixed(1)+' s';$('bar').value=left
+ requestAnimationFrame(tick)
+}
+function finish(){
+ active=false;$('grid').hidden=$('hud').hidden=true;$('end').hidden=false
+ $('title').textContent=rival!==null?(score>rival?'Vittoria!':score===rival?'Pari!':'Rivincita?'):score>best?'Record!':'Tempo!'
+ $('medal').innerHTML=eye(-.8);$('score').textContent=score
+ $('stats').textContent=errors+' errori · '+Math.round(100*score/Math.max(1,score+errors))+'% di precisione'+(rival===null?'':' · Obiettivo: superare '+rival)
+ best=Math.max(score,best);record();try{localStorage.occhioBest=best}catch{}
+}
+$('share').onclick=async()=>{
+ const url=new URL(location.href);url.search='?s='+seed+'&p='+score;url.hash=''
+ const text='👀 Ho trovato '+score+' occhi diversi in 20 secondi. Stessa sequenza per te. Mi batti?'
+ try{if(navigator.share)return await navigator.share({text,url:url.href})}catch(e){if(e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(text+' '+url.href);$('notice').textContent='Sfida copiata! Incollala in chat.'}
+ catch{$('copy').hidden=false;$('copy').value=url.href;$('copy').select();$('notice').textContent='Copia il link e invialo agli amici.'}
+}
+$('play').onclick=$('again').onclick=begin;board(true)
+</script></html>
